@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>INDER · Visor de escenarios deportivos BIM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --cal:#E9EBE3;
+    --cal-2:#DDE0D6;
+    --tinta:#14181A;
+    --carbon:#39423F;
+    --humo:#7C857F;
+    --linea:#C4C9BB;
+    --pista:#E4572E;
+    --grama:#1F6F5C;
+    --visor:#101619;
+    --visor-2:#182126;
+    --ok:#2F8F5B;
+    --disp:'Anton', 'Arial Narrow', sans-serif;
+    --body:'Barlow', system-ui, sans-serif;
+    --mono:'IBM Plex Mono', ui-monospace, monospace;
+    --r:2px;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--cal); color:var(--tinta);
+    font-family:var(--body); font-size:14px; line-height:1.45;
+    -webkit-font-smoothing:antialiased;
+  }
+  button,input,select,textarea{font-family:inherit; font-size:inherit; color:inherit}
+  button{cursor:pointer}
+  :focus-visible{outline:2px solid var(--pista); outline-offset:2px}
+
+  /* ---------- estructura ---------- */
+  .app{
+    height:100dvh; display:grid;
+    grid-template-columns:322px minmax(0,1fr) 340px;
+    grid-template-rows:auto minmax(0,1fr);
+    grid-template-areas:"top top top" "cat vis dat";
+  }
+
+  /* ---------- cabecera: motivo de demarcación de cancha ---------- */
+  .top{
+    grid-area:top; display:flex; align-items:stretch; gap:0;
+    border-bottom:1px solid var(--tinta); background:var(--cal);
+  }
+  .brand{display:flex; align-items:center; gap:14px; padding:10px 18px; border-right:1px solid var(--linea)}
+  .brand .mark{
+    width:34px; height:34px; border:2px solid var(--tinta); border-radius:50%;
+    display:grid; place-items:center; position:relative; flex:none;
+  }
+  .brand .mark::after{content:""; position:absolute; left:-8px; right:-8px; height:2px; background:var(--tinta)}
+  .brand .mark i{width:6px;height:6px;background:var(--pista);border-radius:50%;position:relative;z-index:1}
+  .brand h1{font-family:var(--disp); font-size:20px; letter-spacing:.04em; margin:0; line-height:1}
+  .brand p{margin:2px 0 0; font-family:var(--mono); font-size:10px; letter-spacing:.14em; text-transform:uppercase; color:var(--humo)}
+  .top-actions{margin-left:auto; display:flex; align-items:center; gap:8px; padding:10px 16px}
+  .lanes{flex:1; align-self:stretch; background:
+    repeating-linear-gradient(to bottom, transparent 0 11px, var(--linea) 11px 12px);
+    opacity:.55; min-width:0}
+
+  .btn{
+    border:1px solid var(--tinta); background:transparent; padding:7px 13px; border-radius:var(--r);
+    font-weight:600; font-size:12.5px; letter-spacing:.02em; white-space:nowrap;
+    transition:background .15s, color .15s;
+  }
+  .btn:hover{background:var(--tinta); color:var(--cal)}
+  .btn.primary{background:var(--pista); border-color:var(--pista); color:#fff}
+  .btn.primary:hover{background:#c8451f; border-color:#c8451f}
+  .btn.ghost{border-color:var(--linea); color:var(--carbon)}
+  .btn.ghost:hover{border-color:var(--tinta); background:transparent; color:var(--tinta)}
+  .btn.sm{padding:4px 9px; font-size:11.5px}
+
+  /* ---------- catálogo ---------- */
+  .cat{grid-area:cat; border-right:1px solid var(--tinta); display:flex; flex-direction:column; min-height:0; background:var(--cal)}
+  .panel-head{padding:12px 16px 10px; border-bottom:1px solid var(--linea)}
+  .panel-head h2{font-family:var(--mono); font-size:11px; letter-spacing:.16em; text-transform:uppercase; margin:0 0 8px; color:var(--carbon)}
+  .filters{display:flex; gap:6px}
+  .filters input, .filters select{
+    border:1px solid var(--linea); background:#fff; border-radius:var(--r); padding:6px 8px; min-width:0;
+  }
+  .filters input{flex:1}
+  .filters select{width:118px}
+
+  .list{overflow:auto; flex:1; padding:8px 10px 80px}
+  .card{
+    border:1px solid var(--linea); background:#fff; border-radius:var(--r);
+    padding:10px 12px 11px; margin-bottom:8px; position:relative; cursor:pointer;
+    transition:border-color .15s, transform .15s;
+  }
+  .card:hover{border-color:var(--carbon)}
+  .card.active{border-color:var(--pista); box-shadow:inset 3px 0 0 var(--pista)}
+  .card .code{font-family:var(--mono); font-size:10.5px; letter-spacing:.1em; color:var(--pista); font-weight:600}
+  .card h3{margin:2px 0 3px; font-size:15px; font-weight:600; line-height:1.25}
+  .card .meta{font-size:12px; color:var(--humo); display:flex; gap:6px; flex-wrap:wrap}
+  .card .meta span::after{content:"·"; margin-left:6px; color:var(--linea)}
+  .card .meta span:last-child::after{content:""}
+  .card .no-url{font-family:var(--mono); font-size:10px; color:var(--humo); margin-top:6px}
+
+  /* señal de estado: 4 etapas, es una secuencia real del proceso */
+  .track{display:flex; gap:3px; margin-top:9px; align-items:center}
+  .track .seg{height:4px; flex:1; background:var(--cal-2); border-radius:1px}
+  .track .seg.done{background:var(--grama)}
+  .track .seg.now{background:var(--pista)}
+  .track .lbl{font-family:var(--mono); font-size:9.5px; letter-spacing:.1em; text-transform:uppercase; color:var(--carbon); margin-left:6px; white-space:nowrap}
+  .card-tools{position:absolute; top:8px; right:8px; display:flex; gap:4px; opacity:0; transition:opacity .15s}
+  .card:hover .card-tools, .card.active .card-tools{opacity:1}
+  .icon-btn{border:1px solid var(--linea); background:#fff; border-radius:var(--r); width:24px; height:24px; display:grid; place-items:center; font-size:12px; color:var(--carbon)}
+  .icon-btn:hover{border-color:var(--tinta); color:var(--tinta)}
+  .empty{padding:26px 16px; color:var(--humo); font-size:13px; border:1px dashed var(--linea); border-radius:var(--r); margin:8px}
+  .empty b{display:block; font-family:var(--disp); font-size:16px; color:var(--tinta); letter-spacing:.03em; margin-bottom:6px}
+
+  /* ---------- visor ---------- */
+  .vis{grid-area:vis; position:relative; background:var(--visor); min-width:0; overflow:hidden}
+  #canvas-wrap{position:absolute; inset:0}
+  canvas{display:block; width:100%; height:100%}
+  .vis-top{
+    position:absolute; top:0; left:0; right:0; padding:10px 14px; display:flex; gap:10px; align-items:center;
+    background:linear-gradient(to bottom, rgba(16,22,25,.92), rgba(16,22,25,0)); pointer-events:none; z-index:3;
+  }
+  .vis-title{color:#EDF1EC; min-width:0}
+  .vis-title strong{display:block; font-family:var(--disp); font-size:17px; letter-spacing:.03em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .vis-title span{font-family:var(--mono); font-size:10px; letter-spacing:.12em; text-transform:uppercase; color:#8E9A93}
+  .toolbar{
+    position:absolute; bottom:14px; left:50%; transform:translateX(-50%); z-index:3;
+    display:flex; gap:4px; background:rgba(24,33,38,.92); border:1px solid #2B383E; border-radius:var(--r);
+    padding:4px; backdrop-filter:blur(6px); max-width:calc(100% - 24px); overflow:auto;
+  }
+  .toolbar button{
+    background:transparent; border:0; color:#C6D0CA; padding:6px 10px; border-radius:var(--r);
+    font-size:12px; font-weight:500; white-space:nowrap;
+  }
+  .toolbar button:hover{background:#26343A; color:#fff}
+  .toolbar button.on{background:var(--pista); color:#fff}
+  .toolbar .sep{width:1px; background:#2B383E; margin:4px 2px}
+
+  .stage{
+    position:absolute; inset:0; display:grid; place-items:center; z-index:2; text-align:center; padding:24px;
+    color:#93A09A; pointer-events:none;
+  }
+  .stage.hide{display:none}
+  .stage .inner{max-width:420px; pointer-events:auto}
+  .stage h3{font-family:var(--disp); font-size:22px; color:#E7ECE8; letter-spacing:.03em; margin:0 0 8px}
+  .stage p{margin:0 0 14px; font-size:13.5px; line-height:1.6}
+  .bar{height:3px; background:#2B383E; border-radius:2px; overflow:hidden; margin-top:14px}
+  .bar i{display:block; height:100%; width:0%; background:var(--pista); transition:width .2s}
+  .stage .mono{font-family:var(--mono); font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:#7E8C85}
+  .err{color:#FFAE93; border:1px solid #5A3428; background:#221715; padding:10px 12px; border-radius:var(--r); text-align:left; font-size:12.5px; margin-top:12px}
+  .err code{font-family:var(--mono); font-size:11px; color:#FFD2C1; word-break:break-all}
+
+  /* ---------- datos ---------- */
+  .dat{grid-area:dat; border-left:1px solid var(--tinta); display:flex; flex-direction:column; min-height:0; background:var(--cal)}
+  .tabs{display:flex; border-bottom:1px solid var(--linea)}
+  .tabs button{
+    flex:1; background:transparent; border:0; padding:11px 6px; font-family:var(--mono); font-size:10.5px;
+    letter-spacing:.1em; text-transform:uppercase; color:var(--humo); border-bottom:2px solid transparent; margin-bottom:-1px;
+  }
+  .tabs button.on{color:var(--tinta); border-bottom-color:var(--pista)}
+  .tab-body{overflow:auto; flex:1; padding:12px 14px 40px}
+  .sel-head{border-bottom:1px solid var(--linea); padding-bottom:10px; margin-bottom:12px}
+  .sel-head .cls{font-family:var(--mono); font-size:10.5px; letter-spacing:.1em; color:var(--pista); font-weight:600}
+  .sel-head h3{margin:3px 0 0; font-size:16px; font-weight:600}
+  .grp{margin-bottom:16px}
+  .grp > h4{
+    font-family:var(--mono); font-size:10.5px; letter-spacing:.1em; text-transform:uppercase;
+    color:var(--carbon); margin:0 0 6px; padding-bottom:4px; border-bottom:1px solid var(--linea);
+  }
+  .kv{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.15fr); gap:2px 10px; font-size:12.5px}
+  .kv dt{color:var(--humo); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .kv dd{margin:0; font-family:var(--mono); font-size:11.5px; word-break:break-word}
+  .hint{color:var(--humo); font-size:12.5px; line-height:1.6}
+  .type-row{display:flex; align-items:center; gap:8px; padding:5px 0; border-bottom:1px solid var(--cal-2); font-size:12.5px}
+  .type-row .n{margin-left:auto; font-family:var(--mono); font-size:11px; color:var(--humo)}
+  .type-row label{display:flex; align-items:center; gap:8px; cursor:pointer; min-width:0; flex:1}
+  .type-row span.nm{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  .swatch{width:9px;height:9px;border-radius:1px;flex:none;border:1px solid rgba(0,0,0,.18)}
+
+  /* ---------- modal ---------- */
+  dialog{
+    border:1px solid var(--tinta); border-radius:var(--r); padding:0; width:min(560px, calc(100vw - 28px));
+    background:var(--cal); color:var(--tinta);
+  }
+  dialog::backdrop{background:rgba(20,24,26,.55)}
+  .dlg-head{padding:16px 20px 12px; border-bottom:1px solid var(--linea)}
+  .dlg-head h2{font-family:var(--disp); font-size:20px; letter-spacing:.03em; margin:0}
+  .dlg-head p{margin:4px 0 0; color:var(--humo); font-size:12.5px}
+  .form{padding:16px 20px; display:grid; grid-template-columns:1fr 1fr; gap:12px}
+  .fld{display:flex; flex-direction:column; gap:4px; min-width:0}
+  .fld.full{grid-column:1/-1}
+  .fld label{font-family:var(--mono); font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--carbon)}
+  .fld input, .fld select, .fld textarea{
+    border:1px solid var(--linea); background:#fff; border-radius:var(--r); padding:7px 9px; width:100%;
+  }
+  .fld textarea{resize:vertical; min-height:56px}
+  .fld small{color:var(--humo); font-size:11px}
+  .dlg-foot{padding:12px 20px 16px; display:flex; gap:8px; justify-content:flex-end; border-top:1px solid var(--linea)}
+  .dlg-foot .left{margin-right:auto}
+
+  .toast{
+    position:fixed; bottom:18px; left:50%; transform:translateX(-50%) translateY(20px); opacity:0;
+    background:var(--tinta); color:var(--cal); padding:9px 16px; border-radius:var(--r); font-size:13px; z-index:99;
+    transition:opacity .2s, transform .2s; pointer-events:none;
+  }
+  .toast.on{opacity:1; transform:translateX(-50%) translateY(0)}
+
+  .mobile-nav{display:none}
+
+  @media (max-width:1080px){
+    .app{grid-template-columns:280px minmax(0,1fr) 300px}
+  }
+  @media (max-width:900px){
+    .app{
+      grid-template-columns:1fr; grid-template-rows:auto minmax(0,1fr) auto;
+      grid-template-areas:"top" "stack" "nav";
+    }
+    .cat,.vis,.dat{grid-area:stack; border:0}
+    .cat,.dat{display:none}
+    .cat.show,.dat.show{display:flex}
+    .vis{display:none}
+    .vis.show{display:block}
+    .mobile-nav{
+      grid-area:nav; display:flex; border-top:1px solid var(--tinta); background:var(--cal);
+    }
+    .mobile-nav button{
+      flex:1; background:transparent; border:0; padding:12px 4px; font-family:var(--mono);
+      font-size:10.5px; letter-spacing:.1em; text-transform:uppercase; color:var(--humo);
+    }
+    .mobile-nav button.on{color:var(--pista)}
+    .brand p{display:none}
+    .lanes{display:none}
+    .form{grid-template-columns:1fr}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none !important; animation:none !important}}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="top">
+    <div class="brand">
+      <div class="mark"><i></i></div>
+      <div>
+        <h1>INDER · ESCENARIOS BIM</h1>
+        <p>Inventario y visor IFC</p>
+      </div>
+    </div>
+    <div class="lanes" aria-hidden="true"></div>
+    <div class="top-actions">
+      <button class="btn ghost sm" id="btn-import">Importar catálogo</button>
+      <button class="btn ghost sm" id="btn-export">Exportar catálogo</button>
+      <button class="btn primary" id="btn-new">Agregar escenario</button>
+    </div>
+  </header>
+
+  <!-- CATÁLOGO -->
+  <aside class="cat show" id="pane-cat">
+    <div class="panel-head">
+      <h2>Catálogo · <span id="count">0</span> escenarios</h2>
+      <div class="filters">
+        <input id="q" type="search" placeholder="Buscar por nombre, código o comuna" aria-label="Buscar escenario">
+        <select id="f-estado" aria-label="Filtrar por estado">
+          <option value="">Todo estado</option>
+        </select>
+      </div>
+    </div>
+    <div class="list" id="list"></div>
+  </aside>
+
+  <!-- VISOR -->
+  <main class="vis" id="pane-vis">
+    <div id="canvas-wrap"></div>
+
+    <div class="vis-top">
+      <div class="vis-title">
+        <strong id="vt-name">Sin modelo cargado</strong>
+        <span id="vt-sub">Seleccione un escenario del catálogo</span>
+      </div>
+    </div>
+
+    <div class="stage" id="stage">
+      <div class="inner">
+        <h3 id="st-title">Visor IFC</h3>
+        <p id="st-msg">Abra un escenario del catálogo o cargue un archivo IFC desde su equipo para revisarlo aquí mismo.</p>
+        <button class="btn primary" id="btn-local">Cargar archivo IFC local</button>
+        <div class="bar" id="bar" style="display:none"><i></i></div>
+        <div class="mono" id="st-note" style="margin-top:10px"></div>
+        <div class="err" id="st-err" style="display:none"></div>
+      </div>
+    </div>
+
+    <div class="toolbar" id="toolbar" style="display:none">
+      <button id="t-fit">Encuadrar</button>
+      <button id="t-iso">Aislar</button>
+      <button id="t-hide">Ocultar</button>
+      <button id="t-show">Mostrar todo</button>
+      <div class="sep"></div>
+      <button id="t-ghost">Transparencia</button>
+      <button id="t-edges">Aristas</button>
+      <div class="sep"></div>
+      <button id="t-link">Copiar vínculo</button>
+      <button id="t-close">Cerrar</button>
+    </div>
+  </main>
+
+  <!-- DATOS -->
+  <aside class="dat" id="pane-dat">
+    <div class="tabs">
+      <button class="on" data-tab="attrs">Atributos</button>
+      <button data-tab="psets">Psets</button>
+      <button data-tab="qtos">Cantidades</button>
+      <button data-tab="types">Categorías</button>
+    </div>
+    <div class="tab-body" id="tab-body">
+      <p class="hint">Seleccione un elemento en el modelo para leer sus atributos, conjuntos de propiedades y cantidades.</p>
+    </div>
+  </aside>
+
+  <nav class="mobile-nav">
+    <button class="on" data-pane="cat">Catálogo</button>
+    <button data-pane="vis">Visor</button>
+    <button data-pane="dat">Datos</button>
+  </nav>
+</div>
+
+<dialog id="dlg">
+  <form method="dialog" id="frm">
+    <div class="dlg-head">
+      <h2 id="dlg-title">Agregar escenario</h2>
+      <p>El vínculo debe apuntar directamente al archivo .ifc y el servidor debe permitir CORS.</p>
+    </div>
+    <div class="form">
+      <div class="fld"><label for="f-cod">Código</label><input id="f-cod" placeholder="INDER-CL-10-004" required></div>
+      <div class="fld"><label for="f-tip">Tipología</label>
+        <select id="f-tip">
+          <option>Unidad deportiva</option><option>Coliseo</option><option>Placa polideportiva</option>
+          <option>Cancha sintética</option><option>Piscina</option><option>Gimnasio</option>
+          <option>Pista atlética</option><option>Parque recreativo</option><option>Otro</option>
+        </select>
+      </div>
+      <div class="fld full"><label for="f-nom">Nombre del escenario</label><input id="f-nom" placeholder="Coliseo de baloncesto Iván de Bedout" required></div>
+      <div class="fld"><label for="f-com">Comuna / sector</label><input id="f-com" placeholder="Comuna 10 · La Candelaria"></div>
+      <div class="fld"><label for="f-est">Estado del proceso</label><select id="f-est"></select></div>
+      <div class="fld full"><label for="f-url">Vínculo del modelo IFC</label>
+        <input id="f-url" type="url" placeholder="https://…/INDER-CL-10-004.ifc">
+        <small>Puede dejarlo vacío mientras el modelo está en proceso.</small>
+      </div>
+      <div class="fld"><label for="f-resp">Responsable</label><input id="f-resp" placeholder="Dirección Técnica"></div>
+      <div class="fld"><label for="f-fecha">Última actualización</label><input id="f-fecha" type="date"></div>
+      <div class="fld full"><label for="f-notas">Notas</label><textarea id="f-notas" placeholder="Alcance del modelo, disciplinas incluidas, observaciones de auditoría…"></textarea></div>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="btn ghost left" id="f-del" style="display:none">Eliminar</button>
+      <button type="button" class="btn ghost" id="f-cancel">Cancelar</button>
+      <button type="button" class="btn primary" id="f-save">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<input type="file" id="file" accept=".ifc,.IFC" style="display:none">
+<div class="toast" id="toast"></div>
+
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const WEB_IFC_VER = '0.0.57';
+const WEB_IFC_BASE = `https://cdn.jsdelivr.net/npm/web-ifc@${WEB_IFC_VER}/`;
+
+/* ============================================================
+   1. CATÁLOGO
+   ============================================================ */
+const ESTADOS = ['Levantamiento', 'Modelado', 'Revisión', 'Publicado'];
+const KEY = 'inder:catalogo:v1';
+
+let catalogo = [];
+let activoId = null;
+
+const $ = s => document.querySelector(s);
+const el = (t, c, txt) => { const n = document.createElement(t); if (c) n.className = c; if (txt != null) n.textContent = txt; return n; };
+const uid = () => 'e' + Math.random().toString(36).slice(2, 9);
+
+function toast(msg) {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('on');
+  clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('on'), 2200);
+}
+
+async function cargarCatalogo() {
+  if (window.storage) {
+    try {
+      const r = await window.storage.get(KEY);
+      if (r && r.value) return JSON.parse(r.value);
+    } catch (e) { /* clave aún no existe */ }
+  }
+  return semilla();
+}
+async function guardarCatalogo() {
+  if (window.storage) {
+    try { await window.storage.set(KEY, JSON.stringify(catalogo)); }
+    catch (e) { toast('No se pudo guardar. Exporte el catálogo como respaldo.'); }
+  }
+}
+function semilla() {
+  return [
+    { id: uid(), codigo: 'INDER-UD-10-001', nombre: 'Unidad Deportiva Atanasio Girardot', comuna: 'Comuna 11 · Laureles', tipologia: 'Unidad deportiva', estado: 'Modelado', url: '', responsable: 'Dirección Técnica', fecha: '', notas: 'Modelo federado de la unidad. Falta vincular redes hidrosanitarias.' },
+    { id: uid(), codigo: 'INDER-PP-08-014', nombre: 'Placa polideportiva Villa Hermosa', comuna: 'Comuna 8 · Villa Hermosa', tipologia: 'Placa polideportiva', estado: 'Levantamiento', url: '', responsable: '', fecha: '', notas: 'Pendiente levantamiento con escáner.' },
+    { id: uid(), codigo: 'INDER-CL-10-004', nombre: 'Coliseo de combate', comuna: 'Comuna 10 · La Candelaria', tipologia: 'Coliseo', estado: 'Revisión', url: '', responsable: '', fecha: '', notas: 'Auditoría de Psets en curso.' }
+  ];
+}
+
+function renderLista() {
+  const q = $('#q').value.trim().toLowerCase();
+  const fe = $('#f-estado').value;
+  const list = $('#list');
+  list.innerHTML = '';
+
+  const items = catalogo.filter(e => {
+    if (fe && e.estado !== fe) return false;
+    if (!q) return true;
+    return [e.nombre, e.codigo, e.comuna, e.tipologia].join(' ').toLowerCase().includes(q);
+  });
+
+  $('#count').textContent = catalogo.length;
+
+  if (!items.length) {
+    const d = el('div', 'empty');
+    d.innerHTML = catalogo.length
+      ? '<b>Sin coincidencias</b>Ajuste la búsqueda o el filtro de estado.'
+      : '<b>Catálogo vacío</b>Agregue el primer escenario con su vínculo al modelo IFC.';
+    list.appendChild(d); return;
+  }
+
+  items.forEach(e => {
+    const c = el('div', 'card' + (e.id === activoId ? ' active' : ''));
+    c.tabIndex = 0;
+    c.innerHTML = `
+      <div class="code">${esc(e.codigo || '—')}</div>
+      <h3>${esc(e.nombre)}</h3>
+      <div class="meta">
+        ${e.comuna ? `<span>${esc(e.comuna)}</span>` : ''}
+        ${e.tipologia ? `<span>${esc(e.tipologia)}</span>` : ''}
+        ${e.fecha ? `<span>${esc(e.fecha)}</span>` : ''}
+      </div>
+      <div class="track">
+        ${ESTADOS.map((s, i) => {
+          const idx = ESTADOS.indexOf(e.estado);
+          return `<div class="seg ${i < idx ? 'done' : i === idx ? 'now' : ''}"></div>`;
+        }).join('')}
+        <span class="lbl">${esc(e.estado || '—')}</span>
+      </div>
+      ${e.url ? '' : '<div class="no-url">Sin vínculo IFC asociado</div>'}
+      <div class="card-tools">
+        <button class="icon-btn" data-act="edit" title="Editar ficha">✎</button>
+      </div>`;
+    c.addEventListener('click', ev => {
+      if (ev.target.dataset.act === 'edit') { abrirDialogo(e); return; }
+      abrirEscenario(e);
+    });
+    c.addEventListener('keydown', ev => { if (ev.key === 'Enter') abrirEscenario(e); });
+    list.appendChild(c);
+  });
+}
+const esc = s => String(s ?? '').replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+
+/* -------- diálogo de ficha -------- */
+let editando = null;
+function abrirDialogo(e) {
+  editando = e || null;
+  $('#dlg-title').textContent = e ? 'Editar escenario' : 'Agregar escenario';
+  $('#f-cod').value = e?.codigo || '';
+  $('#f-nom').value = e?.nombre || '';
+  $('#f-com').value = e?.comuna || '';
+  $('#f-tip').value = e?.tipologia || 'Unidad deportiva';
+  $('#f-est').value = e?.estado || ESTADOS[0];
+  $('#f-url').value = e?.url || '';
+  $('#f-resp').value = e?.responsable || '';
+  $('#f-fecha').value = e?.fecha || '';
+  $('#f-notas').value = e?.notas || '';
+  $('#f-del').style.display = e ? 'inline-block' : 'none';
+  $('#dlg').showModal();
+}
+$('#f-save').addEventListener('click', async () => {
+  const nombre = $('#f-nom').value.trim();
+  if (!nombre) { $('#f-nom').focus(); toast('Escriba el nombre del escenario.'); return; }
+  const datos = {
+    codigo: $('#f-cod').value.trim(), nombre, comuna: $('#f-com').value.trim(),
+    tipologia: $('#f-tip').value, estado: $('#f-est').value, url: $('#f-url').value.trim(),
+    responsable: $('#f-resp').value.trim(), fecha: $('#f-fecha').value, notas: $('#f-notas').value.trim()
+  };
+  if (editando) Object.assign(editando, datos);
+  else catalogo.unshift({ id: uid(), ...datos });
+  await guardarCatalogo(); renderLista(); $('#dlg').close();
+  toast(editando ? 'Ficha actualizada' : 'Escenario agregado');
+});
+$('#f-del').addEventListener('click', async () => {
+  if (!editando) return;
+  catalogo = catalogo.filter(x => x.id !== editando.id);
+  await guardarCatalogo(); renderLista(); $('#dlg').close(); toast('Escenario eliminado');
+});
+$('#f-cancel').addEventListener('click', () => $('#dlg').close());
+$('#btn-new').addEventListener('click', () => abrirDialogo(null));
+$('#q').addEventListener('input', renderLista);
+$('#f-estado').addEventListener('change', renderLista);
+
+/* -------- import / export -------- */
+$('#btn-export').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify(catalogo, null, 2)], { type: 'application/json' });
+  const a = el('a'); a.href = URL.createObjectURL(blob);
+  a.download = 'inder-catalogo-escenarios.json'; a.click(); URL.revokeObjectURL(a.href);
+  toast('Catálogo exportado');
+});
+$('#btn-import').addEventListener('click', () => {
+  const i = el('input'); i.type = 'file'; i.accept = '.json';
+  i.onchange = async () => {
+    const f = i.files[0]; if (!f) return;
+    try {
+      const data = JSON.parse(await f.text());
+      if (!Array.isArray(data)) throw new Error('formato');
+      catalogo = data.map(d => ({ id: d.id || uid(), ...d }));
+      await guardarCatalogo(); renderLista(); toast(`Se importaron ${catalogo.length} escenarios`);
+    } catch (e) { toast('El archivo no tiene el formato esperado.'); }
+  };
+  i.click();
+});
+
+/* ============================================================
+   2. VISOR 3D
+   ============================================================ */
+let renderer, scene, camera, controls, raycaster, grupo, gridHelper;
+let ifcAPI = null, modelID = null, typeNames = {};
+let meshes = [], porTipo = new Map(), psetIndex = null;
+let seleccion = null, matPrev = null, ocultos = new Set();
+let modoGhost = false, modoEdges = false, edgesGroup = null;
+
+const matHighlight = new THREE.MeshLambertMaterial({ color: 0xE4572E, emissive: 0x7a2410, side: THREE.DoubleSide });
+const matCache = new Map();
+
+function initViewer() {
+  const wrap = $('#canvas-wrap');
+  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  wrap.appendChild(renderer.domElement);
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x101619);
+  scene.fog = new THREE.Fog(0x101619, 120, 900);
+
+  camera = new THREE.PerspectiveCamera(55, 1, 0.1, 5000);
+  camera.position.set(30, 22, 30);
+
+  controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true; controls.dampingFactor = 0.08;
+  controls.maxPolarAngle = Math.PI * 0.495;
+
+  scene.add(new THREE.HemisphereLight(0xdfe8e4, 0x1b2427, 1.9));
+  const dir = new THREE.DirectionalLight(0xffffff, 1.15); dir.position.set(60, 90, 40); scene.add(dir);
+  const dir2 = new THREE.DirectionalLight(0x9fd0c2, .45); dir2.position.set(-50, 30, -40); scene.add(dir2);
+
+  gridHelper = new THREE.GridHelper(200, 40, 0x3a4a50, 0x222e33);
+  gridHelper.material.opacity = .5; gridHelper.material.transparent = true;
+  scene.add(gridHelper);
+
+  grupo = new THREE.Group(); grupo.rotation.x = -Math.PI / 2; scene.add(grupo);
+  raycaster = new THREE.Raycaster();
+
+  const ro = new ResizeObserver(resize); ro.observe(wrap); resize();
+  renderer.domElement.addEventListener('pointerdown', onDown);
+  renderer.domElement.addEventListener('pointerup', onUp);
+  (function loop() { requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); })();
+}
+function resize() {
+  const w = $('#canvas-wrap').clientWidth || 1, h = $('#canvas-wrap').clientHeight || 1;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+
+let downPos = null;
+function onDown(ev) { downPos = { x: ev.clientX, y: ev.clientY }; }
+function onUp(ev) {
+  if (!downPos) return;
+  const moved = Math.hypot(ev.clientX - downPos.x, ev.clientY - downPos.y);
+  downPos = null;
+  if (moved > 5 || !modelID) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  const m = new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(m, camera);
+  const hits = raycaster.intersectObjects(grupo.children.filter(o => o.visible), false);
+  if (!hits.length) { deseleccionar(); mostrarVacio(); return; }
+  seleccionar(hits[0].object);
+}
+
+function seleccionar(mesh) {
+  deseleccionar();
+  seleccion = mesh; matPrev = mesh.material; mesh.material = matHighlight;
+  mostrarPropiedades(mesh.userData.expressID);
+}
+function deseleccionar() {
+  if (seleccion && matPrev) seleccion.material = matPrev;
+  seleccion = null; matPrev = null;
+}
+
+/* -------- carga del modelo -------- */
+async function iniciarAPI() {
+  if (ifcAPI) return ifcAPI;
+  const WebIFC = await import(WEB_IFC_BASE + 'web-ifc-api.js');
+  const api = new WebIFC.IfcAPI();
+  api.SetWasmPath(WEB_IFC_BASE, true);
+  await api.Init();
+  typeNames = {};
+  for (const k in WebIFC) {
+    const v = WebIFC[k];
+    if (typeof v === 'number' && /^IFC[A-Z0-9]+$/.test(k) && typeNames[v] === undefined) typeNames[v] = bonito(k);
+  }
+  ifcAPI = api; ifcAPI._ns = WebIFC;
+  return api;
+}
+function bonito(k) { return 'Ifc' + k.slice(3).charAt(0) + k.slice(4).toLowerCase().replace(/(^|[^a-z])([a-z])/g, (m) => m); }
+
+function estado(titulo, msg, nota = '', pct = null, error = '') {
+  $('#stage').classList.remove('hide');
+  $('#st-title').textContent = titulo;
+  $('#st-msg').textContent = msg;
+  $('#st-note').textContent = nota;
+  $('#bar').style.display = pct == null ? 'none' : 'block';
+  if (pct != null) $('#bar i').style.width = Math.round(pct) + '%';
+  const e = $('#st-err');
+  if (error) { e.style.display = 'block'; e.innerHTML = error; } else { e.style.display = 'none'; }
+  $('#btn-local').style.display = pct == null ? 'inline-block' : 'none';
+}
+
+function abrirEscenario(e) {
+  activoId = e.id; renderLista(); irA('vis');
+  $('#vt-name').textContent = e.nombre;
+  $('#vt-sub').textContent = [e.codigo, e.comuna, e.estado].filter(Boolean).join(' · ');
+  if (!e.url) {
+    limpiarModelo();
+    estado('Sin modelo vinculado', 'Este escenario todavía no tiene un archivo IFC asociado. Edite la ficha para agregar el vínculo, o cargue un archivo local para revisarlo.');
+    return;
+  }
+  cargarDesdeURL(e.url, e.nombre);
+}
+
+async function cargarDesdeURL(url, nombre) {
+  limpiarModelo();
+  estado('Descargando modelo', nombre || url, 'Conectando…', 0);
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const total = +res.headers.get('content-length') || 0;
+    let buf;
+    if (total && res.body) {
+      const reader = res.body.getReader(); const chunks = []; let recibido = 0;
+      while (true) {
+        const { done, value } = await reader.read(); if (done) break;
+        chunks.push(value); recibido += value.length;
+        estado('Descargando modelo', nombre || url, `${(recibido / 1048576).toFixed(1)} MB de ${(total / 1048576).toFixed(1)} MB`, (recibido / total) * 90);
+      }
+      buf = new Uint8Array(recibido); let off = 0;
+      for (const c of chunks) { buf.set(c, off); off += c.length; }
+    } else {
+      buf = new Uint8Array(await res.arrayBuffer());
+    }
+    await procesarIFC(buf, nombre || url);
+  } catch (err) {
+    estado('No se pudo abrir el modelo', 'La descarga falló antes de procesar la geometría.', '', null,
+      `Causa: <code>${esc(err.message || err)}</code><br><br>Revise que el vínculo apunte al archivo .ifc directo y que el servidor envíe la cabecera <code>Access-Control-Allow-Origin</code>. Mientras tanto puede cargar el archivo desde su equipo.`);
+  }
+}
+
+$('#btn-local').addEventListener('click', () => $('#file').click());
+$('#file').addEventListener('change', async ev => {
+  const f = ev.target.files[0]; if (!f) return;
+  $('#vt-name').textContent = f.name;
+  $('#vt-sub').textContent = 'Archivo local · ' + (f.size / 1048576).toFixed(1) + ' MB';
+  limpiarModelo();
+  estado('Leyendo archivo', f.name, 'Cargando en memoria…', 10);
+  await procesarIFC(new Uint8Array(await f.arrayBuffer()), f.name);
+  ev.target.value = '';
+});
+
+async function procesarIFC(bytes, nombre) {
+  try {
+    estado('Preparando el motor IFC', nombre, 'Descargando web-ifc…', 92);
+    const api = await iniciarAPI();
+    estado('Interpretando el modelo', nombre, 'Leyendo entidades y geometría…', 95);
+    await new Promise(r => setTimeout(r, 30));
+
+    modelID = api.OpenModel(bytes, { COORDINATE_TO_ORIGIN: true, USE_FAST_BOOLS: true });
+    construirGeometria(api);
+
+    if (!meshes.length) {
+      estado('Modelo sin geometría', nombre, '', null,
+        'El archivo se abrió pero no contiene representaciones geométricas visibles. Verifique la vista/alcance usados al exportar desde Revit.');
+      return;
+    }
+
+    encuadrar();
+    $('#stage').classList.add('hide');
+    $('#toolbar').style.display = 'flex';
+    construirIndicePsets(api);
+    renderTipos();
+    mostrarVacio();
+    toast(`${meshes.length.toLocaleString('es-CO')} objetos cargados`);
+  } catch (err) {
+    console.error(err);
+    estado('Error al procesar el IFC', 'El motor no pudo interpretar el archivo.', '', null,
+      `Detalle: <code>${esc(err.message || err)}</code>`);
+  }
+}
+
+function construirGeometria(api) {
+  meshes = []; porTipo = new Map();
+  api.StreamAllMeshes(modelID, (flatMesh) => {
+    const id = flatMesh.expressID;
+    let tipoNombre = 'IfcProduct';
+    try { tipoNombre = typeNames[api.GetLineType(modelID, id)] || tipoNombre; } catch (e) { }
+    const geoms = flatMesh.geometries;
+    for (let i = 0; i < geoms.size(); i++) {
+      const pg = geoms.get(i);
+      const g = api.GetGeometry(modelID, pg.geometryExpressID);
+      const vData = api.GetVertexArray(g.GetVertexData(), g.GetVertexDataSize());
+      const iData = api.GetIndexArray(g.GetIndexData(), g.GetIndexDataSize());
+      const n = vData.length / 6;
+      const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+      for (let v = 0; v < n; v++) {
+        pos[v * 3] = vData[v * 6]; pos[v * 3 + 1] = vData[v * 6 + 1]; pos[v * 3 + 2] = vData[v * 6 + 2];
+        nor[v * 3] = vData[v * 6 + 3]; nor[v * 3 + 1] = vData[v * 6 + 4]; nor[v * 3 + 2] = vData[v * 6 + 5];
+      }
+      const bg = new THREE.BufferGeometry();
+      bg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      bg.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      bg.setIndex(new THREE.BufferAttribute(new Uint32Array(iData), 1));
+
+      const c = pg.color;
+      const key = `${c.x.toFixed(2)}_${c.y.toFixed(2)}_${c.z.toFixed(2)}_${c.w.toFixed(2)}`;
+      let mat = matCache.get(key);
+      if (!mat) {
+        mat = new THREE.MeshLambertMaterial({
+          color: new THREE.Color(c.x, c.y, c.z), side: THREE.DoubleSide,
+          transparent: c.w < 1, opacity: c.w
+        });
+        matCache.set(key, mat);
+      }
+      const m = new THREE.Mesh(bg, mat);
+      m.matrixAutoUpdate = false;
+      m.applyMatrix4(new THREE.Matrix4().fromArray(pg.flatTransformation));
+      m.userData = { expressID: id, tipo: tipoNombre, colorKey: key };
+      grupo.add(m); meshes.push(m);
+      if (!porTipo.has(tipoNombre)) porTipo.set(tipoNombre, []);
+      porTipo.get(tipoNombre).push(m);
+      g.delete();
+    }
+  });
+}
+
+function construirIndicePsets(api) {
+  psetIndex = new Map();
+  try {
+    const W = api._ns;
+    const rels = api.GetLineIDsWithType(modelID, W.IFCRELDEFINESBYPROPERTIES);
+    for (let i = 0; i < rels.size(); i++) {
+      const rel = api.GetLine(modelID, rels.get(i));
+      if (!rel || !rel.RelatingPropertyDefinition) continue;
+      const psetID = rel.RelatingPropertyDefinition.value;
+      const objs = rel.RelatedObjects || [];
+      for (const o of objs) {
+        const k = o.value;
+        if (!psetIndex.has(k)) psetIndex.set(k, []);
+        psetIndex.get(k).push(psetID);
+      }
+    }
+  } catch (e) { console.warn('Índice de Psets no disponible', e); }
+}
+
+function limpiarModelo() {
+  deseleccionar();
+  meshes.forEach(m => { m.geometry.dispose(); grupo.remove(m); });
+  meshes = []; porTipo = new Map(); psetIndex = null; ocultos.clear();
+  if (edgesGroup) { scene.remove(edgesGroup); edgesGroup = null; modoEdges = false; $('#t-edges')?.classList.remove('on'); }
+  if (ifcAPI && modelID !== null) { try { ifcAPI.CloseModel(modelID); } catch (e) { } }
+  modelID = null;
+  $('#toolbar').style.display = 'none';
+  $('#tab-body').innerHTML = '<p class="hint">Seleccione un elemento en el modelo para leer sus atributos, conjuntos de propiedades y cantidades.</p>';
+}
+
+function encuadrar(objetos) {
+  const box = new THREE.Box3();
+  (objetos && objetos.length ? objetos : meshes).forEach(m => box.expandByObject(m));
+  if (box.isEmpty()) return;
+  const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
+  const r = Math.max(size.x, size.y, size.z) || 10;
+  const d = r / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) * 1.9;
+  camera.position.set(center.x + d * .7, center.y + d * .55, center.z + d * .7);
+  camera.near = Math.max(r / 1000, .05); camera.far = r * 40; camera.updateProjectionMatrix();
+  controls.target.copy(center); controls.update();
+  gridHelper.position.set(center.x, box.min.y - r * .01, center.z);
+  gridHelper.scale.setScalar(Math.max(1, r / 60));
+  scene.fog.near = d * .8; scene.fog.far = d * 6;
+}
+
+/* -------- barra de herramientas -------- */
+$('#t-fit').addEventListener('click', () => encuadrar());
+$('#t-hide').addEventListener('click', () => {
+  if (!seleccion) return toast('Seleccione primero un elemento.');
+  const id = seleccion.userData.expressID;
+  meshes.filter(m => m.userData.expressID === id).forEach(m => { m.visible = false; ocultos.add(m); });
+  deseleccionar(); mostrarVacio();
+});
+$('#t-iso').addEventListener('click', () => {
+  if (!seleccion) return toast('Seleccione primero un elemento.');
+  const id = seleccion.userData.expressID;
+  const keep = meshes.filter(m => m.userData.expressID === id);
+  meshes.forEach(m => { m.visible = keep.includes(m); if (!m.visible) ocultos.add(m); });
+  encuadrar(keep);
+});
+$('#t-show').addEventListener('click', () => {
+  meshes.forEach(m => m.visible = true); ocultos.clear(); renderTipos();
+});
+$('#t-ghost').addEventListener('click', ev => {
+  modoGhost = !modoGhost; ev.currentTarget.classList.toggle('on', modoGhost);
+  matCache.forEach(m => {
+    if (modoGhost) { m.userData._op = m.opacity; m.transparent = true; m.opacity = Math.min(m.opacity, .28); }
+    else { m.opacity = m.userData._op ?? 1; m.transparent = m.opacity < 1; }
+    m.needsUpdate = true;
+  });
+});
+$('#t-edges').addEventListener('click', ev => {
+  modoEdges = !modoEdges; ev.currentTarget.classList.toggle('on', modoEdges);
+  if (modoEdges) {
+    edgesGroup = new THREE.Group(); edgesGroup.rotation.copy(grupo.rotation);
+    const mat = new THREE.LineBasicMaterial({ color: 0x0b0f11, transparent: true, opacity: .35 });
+    meshes.slice(0, 2500).forEach(m => {
+      const e = new THREE.LineSegments(new THREE.EdgesGeometry(m.geometry, 25), mat);
+      e.matrixAutoUpdate = false; e.matrix.copy(m.matrix); e.matrixWorldNeedsUpdate = true;
+      edgesGroup.add(e);
+    });
+    scene.add(edgesGroup);
+  } else if (edgesGroup) {
+    edgesGroup.traverse(o => o.geometry && o.geometry.dispose());
+    scene.remove(edgesGroup); edgesGroup = null;
+  }
+});
+$('#t-close').addEventListener('click', () => {
+  limpiarModelo(); activoId = null; renderLista();
+  $('#vt-name').textContent = 'Sin modelo cargado'; $('#vt-sub').textContent = 'Seleccione un escenario del catálogo';
+  estado('Visor IFC', 'Abra un escenario del catálogo o cargue un archivo IFC desde su equipo.');
+});
+$('#t-link').addEventListener('click', () => {
+  const e = catalogo.find(x => x.id === activoId);
+  if (!e || !e.url) return toast('Este escenario no tiene vínculo IFC.');
+  const link = location.origin + location.pathname + '?ifc=' + encodeURIComponent(e.url);
+  navigator.clipboard?.writeText(link).then(
+    () => toast('Vínculo de vista copiado'),
+    () => toast(link)
+  );
+});
+
+/* ============================================================
+   3. PANEL DE DATOS
+   ============================================================ */
+let tabActual = 'attrs', datosSel = null;
+
+document.querySelectorAll('.tabs button').forEach(b => {
+  b.addEventListener('click', () => {
+    document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+    tabActual = b.dataset.tab; pintarTab();
+  });
+});
+
+function mostrarVacio() { datosSel = null; pintarTab(); }
+
+function mostrarPropiedades(expressID) {
+  const api = ifcAPI;
+  const d = { id: expressID, clase: '', nombre: '', attrs: [], psets: [], qtos: [] };
+  try {
+    const line = api.GetLine(modelID, expressID);
+    d.clase = typeNames[line.type] || 'IfcProduct';
+    d.nombre = line.Name?.value || line.LongName?.value || '(sin nombre)';
+    const campos = ['GlobalId', 'Name', 'ObjectType', 'Description', 'Tag', 'PredefinedType', 'LongName'];
+    campos.forEach(k => { if (line[k] && line[k].value != null) d.attrs.push([k, String(line[k].value)]); });
+    d.attrs.push(['ExpressID', String(expressID)]);
+  } catch (e) { d.clase = 'IfcProduct'; d.nombre = '#' + expressID; }
+
+  const ids = psetIndex?.get(expressID) || [];
+  ids.forEach(pid => {
+    try {
+      const ps = api.GetLine(modelID, pid, true);
+      const nombre = ps.Name?.value || 'Pset';
+      if (ps.HasProperties) {
+        const props = ps.HasProperties.map(p => [p.Name?.value ?? '—', fmt(p.NominalValue ?? p.LengthValue ?? p.AreaValue ?? p.VolumeValue)]);
+        if (props.length) d.psets.push([nombre, props]);
+      } else if (ps.Quantities) {
+        const qs = ps.Quantities.map(q => {
+          const k = Object.keys(q).find(x => /Value$/.test(x) && x !== 'NominalValue');
+          return [q.Name?.value ?? '—', fmt(k ? q[k] : null)];
+        });
+        if (qs.length) d.qtos.push([nombre, qs]);
+      }
+    } catch (e) { }
+  });
+  datosSel = d; pintarTab(); irA('dat', true);
+}
+function fmt(v) {
+  if (v == null) return '—';
+  if (typeof v === 'object') return 'value' in v ? fmt(v.value) : '—';
+  if (typeof v === 'number') return Number.isInteger(v) ? String(v) : v.toFixed(3);
+  if (typeof v === 'boolean') return v ? 'Sí' : 'No';
+  return String(v);
+}
+
+function pintarTab() {
+  const body = $('#tab-body');
+  if (tabActual === 'types') { renderTipos(); return; }
+  if (!datosSel) {
+    body.innerHTML = modelID
+      ? '<p class="hint">Toque cualquier objeto del modelo para leer sus atributos, Psets y cantidades.</p>'
+      : '<p class="hint">Seleccione un elemento en el modelo para leer sus atributos, conjuntos de propiedades y cantidades.</p>';
+    return;
+  }
+  const d = datosSel;
+  let html = `<div class="sel-head"><div class="cls">${esc(d.clase)}</div><h3>${esc(d.nombre)}</h3></div>`;
+  if (tabActual === 'attrs') {
+    html += grupoHTML('Atributos IFC', d.attrs);
+  } else if (tabActual === 'psets') {
+    html += d.psets.length
+      ? d.psets.map(([n, ps]) => grupoHTML(n, ps)).join('')
+      : '<p class="hint">Este elemento no tiene conjuntos de propiedades. Revise el mapeo de exportación IFC en Revit: los parámetros compartidos deben incluirse en un Pset propio.</p>';
+  } else {
+    html += d.qtos.length
+      ? d.qtos.map(([n, qs]) => grupoHTML(n, qs)).join('')
+      : '<p class="hint">Sin cantidades base. Active la exportación de cantidades (Base Quantities) en la configuración IFC de Revit.</p>';
+  }
+  body.innerHTML = html;
+}
+function grupoHTML(titulo, pares) {
+  if (!pares.length) return '';
+  return `<div class="grp"><h4>${esc(titulo)}</h4><dl class="kv">${
+    pares.map(([k, v]) => `<dt title="${esc(k)}">${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')
+  }</dl></div>`;
+}
+
+function renderTipos() {
+  if (tabActual !== 'types') return;
+  const body = $('#tab-body');
+  if (!porTipo.size) { body.innerHTML = '<p class="hint">Cargue un modelo para ver el inventario de categorías IFC.</p>'; return; }
+  const filas = [...porTipo.entries()].sort((a, b) => b[1].length - a[1].length);
+  const total = meshes.length;
+  body.innerHTML = `<div class="grp"><h4>Inventario · ${total.toLocaleString('es-CO')} objetos</h4>${
+    filas.map(([t, ms], i) => {
+      const vis = ms.some(m => m.visible);
+      const col = ms[0].material.color.getHexString();
+      return `<div class="type-row">
+        <label><input type="checkbox" data-t="${i}" ${vis ? 'checked' : ''}>
+        <span class="swatch" style="background:#${col}"></span>
+        <span class="nm">${esc(t)}</span></label>
+        <span class="n">${ms.length}</span>
+      </div>`;
+    }).join('')
+  }</div>`;
+  body.querySelectorAll('input[type=checkbox]').forEach(cb => {
+    cb.addEventListener('change', () => {
+      const ms = filas[+cb.dataset.t][1];
+      ms.forEach(m => m.visible = cb.checked);
+    });
+  });
+}
+
+/* ============================================================
+   4. NAVEGACIÓN MÓVIL + ARRANQUE
+   ============================================================ */
+function irA(pane, soloMovil) {
+  if (soloMovil && innerWidth > 900) return;
+  ['cat', 'vis', 'dat'].forEach(p => $('#pane-' + p).classList.toggle('show', p === pane));
+  document.querySelectorAll('.mobile-nav button').forEach(b => b.classList.toggle('on', b.dataset.pane === pane));
+  if (pane === 'vis') setTimeout(resize, 60);
+}
+document.querySelectorAll('.mobile-nav button').forEach(b => b.addEventListener('click', () => irA(b.dataset.pane)));
+
+ESTADOS.forEach(s => {
+  $('#f-est').appendChild(new Option(s, s));
+  $('#f-estado').appendChild(new Option(s, s));
+});
+
+(async function main() {
+  initViewer();
+  catalogo = await cargarCatalogo();
+  renderLista();
+  const url = new URLSearchParams(location.search).get('ifc');
+  if (url) {
+    $('#vt-name').textContent = 'Modelo compartido';
+    $('#vt-sub').textContent = url;
+    irA('vis'); cargarDesdeURL(url, 'Modelo compartido');
+  } else {
+    estado('Visor IFC', 'Abra un escenario del catálogo o cargue un archivo IFC desde su equipo para revisarlo aquí mismo.');
+  }
+})();
+</script>
+</body>
+</html>
