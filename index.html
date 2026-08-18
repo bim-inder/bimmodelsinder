@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>INDER · Visor IFC</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --fondo:#101619; --fondo-2:#182126; --borde:#2B383E;
+    --texto:#E7ECE8; --tenue:#8E9A93; --pista:#E4572E;
+    --disp:'Anton','Arial Narrow',sans-serif;
+    --body:'Barlow',system-ui,sans-serif;
+    --mono:'IBM Plex Mono',ui-monospace,monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0}
+  body{background:var(--fondo);color:var(--texto);font-family:var(--body);font-size:14px;overflow:hidden}
+  canvas{display:block}
+  button{font-family:inherit;font-size:inherit;cursor:pointer}
+  :focus-visible{outline:2px solid var(--pista);outline-offset:2px}
+
+  #lienzo{position:fixed;inset:0}
+
+  /* rótulo */
+  .rotulo{
+    position:fixed;top:0;left:0;right:0;padding:14px 18px;z-index:5;pointer-events:none;
+    background:linear-gradient(to bottom,rgba(16,22,25,.9),rgba(16,22,25,0));
+  }
+  .rotulo strong{display:block;font-family:var(--disp);font-size:19px;letter-spacing:.03em;line-height:1.1}
+  .rotulo span{font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--tenue)}
+
+  /* panel de capas */
+  .capas{
+    position:fixed;top:70px;right:16px;width:255px;max-height:calc(100vh - 150px);z-index:6;
+    background:rgba(24,33,38,.94);border:1px solid var(--borde);border-radius:3px;
+    display:flex;flex-direction:column;backdrop-filter:blur(8px);
+  }
+  .capas header{padding:11px 13px 9px;border-bottom:1px solid var(--borde);display:flex;align-items:center;gap:8px}
+  .capas header h2{margin:0;font-family:var(--mono);font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--tenue);flex:1}
+  .mini{background:none;border:1px solid var(--borde);color:var(--tenue);border-radius:2px;padding:2px 7px;font-size:11px}
+  .mini:hover{color:var(--texto);border-color:var(--tenue)}
+  .capas .cuerpo{overflow:auto;padding:5px 6px 8px}
+  .fila{display:flex;align-items:center;gap:9px;padding:5px 7px;border-radius:2px;cursor:pointer}
+  .fila:hover{background:rgba(255,255,255,.05)}
+  .fila input{accent-color:var(--pista);cursor:pointer;flex:none}
+  .fila .color{width:9px;height:9px;border-radius:1px;flex:none;border:1px solid rgba(255,255,255,.2)}
+  .fila .nom{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px}
+  .fila .n{font-family:var(--mono);font-size:10.5px;color:var(--tenue)}
+  .fila.off .nom,.fila.off .n{opacity:.4}
+
+  /* barra inferior */
+  .barra{
+    position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:6;display:flex;gap:3px;
+    background:rgba(24,33,38,.94);border:1px solid var(--borde);border-radius:3px;padding:4px;backdrop-filter:blur(8px);
+  }
+  .barra button{background:none;border:0;color:#C6D0CA;padding:7px 13px;border-radius:2px;font-size:12.5px}
+  .barra button:hover{background:#26343A;color:#fff}
+  .barra button.on{background:var(--pista);color:#fff}
+
+  /* pantalla de carga / error */
+  .estado{position:fixed;inset:0;display:grid;place-items:center;z-index:10;background:var(--fondo);padding:24px;text-align:center}
+  .estado.oculto{display:none}
+  .estado .caja{max-width:430px}
+  .estado h1{font-family:var(--disp);font-size:23px;letter-spacing:.03em;margin:0 0 10px}
+  .estado p{color:var(--tenue);margin:0;line-height:1.6;font-size:13.5px}
+  .estado .mono{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--tenue);margin-top:16px}
+  .bar{height:3px;background:var(--borde);border-radius:2px;overflow:hidden;margin-top:14px}
+  .bar i{display:block;height:100%;width:0;background:var(--pista);transition:width .2s}
+  .error{border:1px solid #5A3428;background:#221715;color:#FFAE93;padding:12px 14px;border-radius:3px;text-align:left;font-size:12.5px;margin-top:16px;line-height:1.55}
+  .error code{font-family:var(--mono);font-size:11px;color:#FFD2C1;word-break:break-all}
+  .btn{margin-top:14px;background:var(--pista);border:0;color:#fff;padding:8px 16px;border-radius:2px;font-weight:600;font-size:13px}
+
+  @media (max-width:760px){
+    .capas{top:auto;bottom:74px;right:10px;left:10px;width:auto;max-height:42vh}
+    .capas.plegado .cuerpo{display:none}
+    .rotulo strong{font-size:16px}
+  }
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<div id="lienzo"></div>
+
+<div class="rotulo">
+  <strong id="r-nombre">—</strong>
+  <span id="r-sub">INDER · Modelo IFC</span>
+</div>
+
+<aside class="capas" id="capas" style="display:none">
+  <header>
+    <h2>Capas <span id="c-total"></span></h2>
+    <button class="mini" id="c-todo">Todas</button>
+    <button class="mini" id="c-nada">Ninguna</button>
+  </header>
+  <div class="cuerpo" id="c-cuerpo"></div>
+</aside>
+
+<div class="barra" id="barra" style="display:none">
+  <button id="b-fit">Encuadrar</button>
+  <button id="b-ghost">Transparencia</button>
+  <button id="b-capas">Capas</button>
+</div>
+
+<div class="estado" id="estado">
+  <div class="caja">
+    <h1 id="e-titulo">Cargando modelo</h1>
+    <p id="e-msg">Preparando el visor…</p>
+    <div class="bar" id="e-bar"><i></i></div>
+    <div class="mono" id="e-nota"></div>
+    <div class="error" id="e-error" style="display:none"></div>
+    <button class="btn" id="e-local" style="display:none">Abrir un IFC desde mi equipo</button>
+  </div>
+</div>
+
+<input type="file" id="archivo" accept=".ifc,.IFC" style="display:none">
+
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+
+<script type="module">
+/* ==========================================================
+   CONFIGURACIÓN — lo único que necesitas cambiar
+   ========================================================== */
+const MODELO = 'modelos/modelo.ifc';        // ruta del IFC dentro del repositorio
+const NOMBRE = 'Escenario deportivo';       // título que aparece arriba a la izquierda
+/* ========================================================== */
+
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+const WEB_IFC = 'https://cdn.jsdelivr.net/npm/web-ifc@0.0.57/';
+const $ = s => document.querySelector(s);
+
+let renderer, scene, camera, controls, grupo, grid;
+let api = null, modelID = null, nombresTipo = {};
+let mallas = [], porCapa = new Map(), matCache = new Map(), ghost = false;
+
+/* ---------- pantalla de estado ---------- */
+function estado(titulo, msg, nota = '', pct = null, error = '') {
+  $('#estado').classList.remove('oculto');
+  $('#e-titulo').textContent = titulo;
+  $('#e-msg').textContent = msg;
+  $('#e-nota').textContent = nota;
+  $('#e-bar').style.display = pct == null ? 'none' : 'block';
+  if (pct != null) $('#e-bar i').style.width = Math.round(pct) + '%';
+  $('#e-error').style.display = error ? 'block' : 'none';
+  if (error) $('#e-error').innerHTML = error;
+  $('#e-local').style.display = error ? 'inline-block' : 'none';
+}
+const esc = s => String(s ?? '').replace(/[&<>"]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[m]));
+
+/* ---------- escena ---------- */
+function initEscena() {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  $('#lienzo').appendChild(renderer.domElement);
+
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x101619);
+  scene.fog = new THREE.Fog(0x101619, 150, 900);
+
+  camera = new THREE.PerspectiveCamera(55, 1, 0.1, 5000);
+  camera.position.set(30, 22, 30);
+
+  controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true; controls.dampingFactor = .08;
+  controls.maxPolarAngle = Math.PI * .495;
+
+  scene.add(new THREE.HemisphereLight(0xdfe8e4, 0x1b2427, 1.9));
+  const l1 = new THREE.DirectionalLight(0xffffff, 1.15); l1.position.set(60, 90, 40); scene.add(l1);
+  const l2 = new THREE.DirectionalLight(0x9fd0c2, .45); l2.position.set(-50, 30, -40); scene.add(l2);
+
+  grid = new THREE.GridHelper(200, 40, 0x3a4a50, 0x222e33);
+  grid.material.transparent = true; grid.material.opacity = .5; scene.add(grid);
+
+  grupo = new THREE.Group(); grupo.rotation.x = -Math.PI / 2; scene.add(grupo);
+
+  new ResizeObserver(redimensionar).observe(document.body); redimensionar();
+  (function loop() { requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); })();
+}
+function redimensionar() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+}
+
+/* ---------- motor IFC ---------- */
+async function iniciarAPI() {
+  if (api) return api;
+  const W = await import(WEB_IFC + 'web-ifc-api.js');
+  const a = new W.IfcAPI();
+  a.SetWasmPath(WEB_IFC, true);
+  await a.Init();
+  nombresTipo = {};
+  for (const k in W) {
+    const v = W[k];
+    if (typeof v === 'number' && /^IFC[A-Z0-9]+$/.test(k) && nombresTipo[v] === undefined) {
+      nombresTipo[v] = 'Ifc' + k.slice(3).charAt(0) + k.slice(4).toLowerCase();
+    }
+  }
+  api = a; return a;
+}
+
+async function cargarURL(url, titulo) {
+  estado('Cargando modelo', titulo, 'Conectando…', 0);
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const total = +res.headers.get('content-length') || 0;
+    let bytes;
+    if (total && res.body) {
+      const rd = res.body.getReader(); const partes = []; let n = 0;
+      for (;;) {
+        const { done, value } = await rd.read(); if (done) break;
+        partes.push(value); n += value.length;
+        estado('Cargando modelo', titulo, `${(n / 1048576).toFixed(1)} de ${(total / 1048576).toFixed(1)} MB`, (n / total) * 88);
+      }
+      bytes = new Uint8Array(n); let off = 0;
+      for (const p of partes) { bytes.set(p, off); off += p.length; }
+    } else {
+      bytes = new Uint8Array(await res.arrayBuffer());
+    }
+    await procesar(bytes, titulo);
+  } catch (e) {
+    estado('No se pudo abrir el modelo', 'La descarga falló.', '', null,
+      `Detalle: <code>${esc(e.message || e)}</code><br><br>Verifique que exista el archivo <code>${esc(url)}</code> dentro del repositorio y que el nombre coincida exactamente, mayúsculas incluidas.`);
+  }
+}
+
+async function procesar(bytes, titulo) {
+  try {
+    estado('Preparando el visor', titulo, 'Iniciando el motor IFC…', 90);
+    const a = await iniciarAPI();
+    estado('Interpretando el modelo', titulo, 'Generando geometría…', 95);
+    await new Promise(r => setTimeout(r, 30));
+
+    modelID = a.OpenModel(bytes, { COORDINATE_TO_ORIGIN: true, USE_FAST_BOOLS: true });
+    construir(a);
+
+    if (!mallas.length) {
+      estado('El modelo no tiene geometría visible', titulo, '', null,
+        'El archivo se abrió correctamente pero no contiene elementos con representación 3D. Revise la vista y el alcance usados al exportar desde Revit.');
+      return;
+    }
+    encuadrar();
+    renderCapas();
+    $('#estado').classList.add('oculto');
+    $('#capas').style.display = 'flex';
+    $('#barra').style.display = 'flex';
+    $('#r-nombre').textContent = titulo;
+    $('#r-sub').textContent = `${mallas.length.toLocaleString('es-CO')} objetos · ${porCapa.size} capas`;
+  } catch (e) {
+    console.error(e);
+    estado('Error al procesar el IFC', 'El motor no pudo interpretar el archivo.', '', null,
+      `Detalle: <code>${esc(e.message || e)}</code>`);
+  }
+}
+
+function construir(a) {
+  mallas = []; porCapa = new Map();
+  a.StreamAllMeshes(modelID, m => {
+    const id = m.expressID;
+    let capa = 'Otros';
+    try { capa = nombresTipo[a.GetLineType(modelID, id)] || capa; } catch (e) {}
+    const gs = m.geometries;
+    for (let i = 0; i < gs.size(); i++) {
+      const pg = gs.get(i);
+      const g = a.GetGeometry(modelID, pg.geometryExpressID);
+      const vd = a.GetVertexArray(g.GetVertexData(), g.GetVertexDataSize());
+      const idx = a.GetIndexArray(g.GetIndexData(), g.GetIndexDataSize());
+      const n = vd.length / 6;
+      const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3);
+      for (let v = 0; v < n; v++) {
+        pos[v*3] = vd[v*6];   pos[v*3+1] = vd[v*6+1]; pos[v*3+2] = vd[v*6+2];
+        nor[v*3] = vd[v*6+3]; nor[v*3+1] = vd[v*6+4]; nor[v*3+2] = vd[v*6+5];
+      }
+      const bg = new THREE.BufferGeometry();
+      bg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      bg.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+      bg.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+
+      const c = pg.color;
+      const key = `${c.x.toFixed(2)}_${c.y.toFixed(2)}_${c.z.toFixed(2)}_${c.w.toFixed(2)}`;
+      let mat = matCache.get(key);
+      if (!mat) {
+        mat = new THREE.MeshLambertMaterial({
+          color: new THREE.Color(c.x, c.y, c.z), side: THREE.DoubleSide,
+          transparent: c.w < 1, opacity: c.w
+        });
+        mat.userData.op = c.w;
+        matCache.set(key, mat);
+      }
+      const malla = new THREE.Mesh(bg, mat);
+      malla.matrixAutoUpdate = false;
+      malla.applyMatrix4(new THREE.Matrix4().fromArray(pg.flatTransformation));
+      grupo.add(malla); mallas.push(malla);
+      if (!porCapa.has(capa)) porCapa.set(capa, []);
+      porCapa.get(capa).push(malla);
+      g.delete();
+    }
+  });
+}
+
+function encuadrar() {
+  const box = new THREE.Box3();
+  mallas.filter(m => m.visible).forEach(m => box.expandByObject(m));
+  if (box.isEmpty()) return;
+  const size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+  const r = Math.max(size.x, size.y, size.z) || 10;
+  const d = r / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) * 1.85;
+  camera.position.set(c.x + d * .7, c.y + d * .55, c.z + d * .7);
+  camera.near = Math.max(r / 1000, .05); camera.far = r * 40; camera.updateProjectionMatrix();
+  controls.target.copy(c); controls.update();
+  grid.position.set(c.x, box.min.y - r * .01, c.z);
+  grid.scale.setScalar(Math.max(1, r / 60));
+  scene.fog.near = d * .8; scene.fog.far = d * 6;
+}
+
+/* ---------- capas ---------- */
+function renderCapas() {
+  const filas = [...porCapa.entries()].sort((a, b) => b[1].length - a[1].length);
+  $('#c-total').textContent = `(${filas.length})`;
+  const cuerpo = $('#c-cuerpo');
+  cuerpo.innerHTML = filas.map(([n, ms], i) => `
+    <label class="fila" data-i="${i}">
+      <input type="checkbox" checked>
+      <span class="color" style="background:#${ms[0].material.color.getHexString()}"></span>
+      <span class="nom" title="${esc(n)}">${esc(n)}</span>
+      <span class="n">${ms.length}</span>
+    </label>`).join('');
+  cuerpo.querySelectorAll('.fila').forEach(f => {
+    const cb = f.querySelector('input');
+    cb.addEventListener('change', () => {
+      filas[+f.dataset.i][1].forEach(m => m.visible = cb.checked);
+      f.classList.toggle('off', !cb.checked);
+    });
+  });
+}
+$('#c-todo').addEventListener('click', () => togglesTodo(true));
+$('#c-nada').addEventListener('click', () => togglesTodo(false));
+function togglesTodo(v) {
+  document.querySelectorAll('#c-cuerpo .fila').forEach(f => {
+    const cb = f.querySelector('input');
+    if (cb.checked !== v) { cb.checked = v; cb.dispatchEvent(new Event('change')); }
+  });
+}
+
+/* ---------- barra ---------- */
+$('#b-fit').addEventListener('click', () => encuadrar());
+$('#b-ghost').addEventListener('click', e => {
+  ghost = !ghost; e.currentTarget.classList.toggle('on', ghost);
+  matCache.forEach(m => {
+    m.opacity = ghost ? Math.min(m.userData.op, .25) : m.userData.op;
+    m.transparent = m.opacity < 1; m.needsUpdate = true;
+  });
+});
+$('#b-capas').addEventListener('click', e => {
+  const p = $('#capas');
+  const oculto = p.style.display === 'none';
+  p.style.display = oculto ? 'flex' : 'none';
+  e.currentTarget.classList.toggle('on', oculto);
+});
+
+/* ---------- archivo local (respaldo) ---------- */
+$('#e-local').addEventListener('click', () => $('#archivo').click());
+$('#archivo').addEventListener('change', async ev => {
+  const f = ev.target.files[0]; if (!f) return;
+  estado('Leyendo archivo', f.name, 'Cargando en memoria…', 15);
+  await procesar(new Uint8Array(await f.arrayBuffer()), f.name);
+  ev.target.value = '';
+});
+
+/* ---------- arranque ---------- */
+initEscena();
+const alterno = new URLSearchParams(location.search).get('ifc');
+cargarURL(alterno || MODELO, alterno ? 'Modelo' : NOMBRE);
+</script>
+</body>
+</html>
